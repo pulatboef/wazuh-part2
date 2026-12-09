@@ -603,7 +603,7 @@ sudo sed -i 's/^log_format = .*/log_format = RAW/' /etc/audit/auditd.conf
 sudo service auditd restart
 ```
 The evidence from step 1 already contradicted this (no events existed to decode). The RAW change is harmless and was kept.
-
+![App Screenshot](images/Screenshot%202026-12-07%20102830.png)
 **Step 3: auditd restart failed.**
 ```
 Job for auditd.service failed because the control process exited with error code.
@@ -622,7 +622,9 @@ sudo ls -l /etc/audit/rules.d/ /etc/audit/plugins.d/
 sudo cat /etc/audit/rules.d/audit.rules
 cat /proc/self/loginuid; id -u
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20103217.png)
+![App Screenshot](images/Screenshot%202026-12-07%20103257.png)
+![App Screenshot](images/Screenshot%202026-12-07%20103340.png)
 | Evidence | Meaning |
 |---|---|
 | journal: `Error setting audit daemon pid (File exists)` → `Unable to set audit pid, exiting`, repeated until `Start request repeated too quickly` | Something else already held the kernel's audit receiver |
@@ -648,7 +650,10 @@ sudo grep -iE "whodata|who-data|audit" /var/ossec/logs/ossec.log | tail -15
 whoami; id
 sudo ausearch -k audit-wazuh-c -i | tail -10
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20104742.png)
+![App Screenshot](images/Screenshot%202026-12-07%20104826.png)
+![App Screenshot](images/Screenshot%202026-12-07%20104900.png)
+![App Screenshot](images/Screenshot%202026-12-07%20104918.png)
 **What it showed:**
 - The Wazuh agent wrote `af_wazuh.conf`, restarted auditd and started whodata (10:46:25–27).
 - At **10:46:29**: **12 × `WARNING: (6911): Detected Audit rules manipulation: Audit rules removed.`**
@@ -690,11 +695,16 @@ sudo journalctl --no-pager | grep -iE "updive|auditbeat" | head -20
 sudo ss -tnp | grep -i auditbeat
 sudo grep -nA8 -E "^output|hosts:" /etc/updive/auditbeat.yml
 ```
+
+![App Screenshot](images/Screenshot%202026-12-07%20105246.png)
+![App Screenshot](images/Screenshot%202026-12-07%20105343.png)
+![App Screenshot](images/Screenshot%202026-12-07%20105420.png)
+![App Screenshot](images/Screenshot%202026-12-07%20105456.png)
 And on the Wazuh server, to check whether it was also there:
 ```bash
 ls -la /opt/updive /etc/updive 2>&1          # No such file or directory
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20105629.png)
 ### 6.3 Timeline reconstructed
 
 | Time (4 Dec 2026) | Event | Source |
@@ -737,7 +747,7 @@ Output (`auditbeat.yml` lines 99–104): `output.logstash`, `hosts: ["192.168.24
 
 ### 7.1 Removing Wazuh from the original VM (now UpDive only)
 
-Snapshot first: `before-split`.
+
 
 On the original VM (hostname left as `agent`):
 ```bash
@@ -752,8 +762,9 @@ sudo apt -y purge auditd audispd-plugins
 
 sudo reboot
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20110730.png)
 After the reboot: `systemctl is-active updive-auditbeat` → `active`, and `pidof auditbeat` → `1099`. (`auditctl` no longer exists because auditd was removed, which is expected.)
-
+![App Screenshot](images/Screenshot%202026-12-07%20110902.png)
 ### 7.2 Removing the old agent's data from Wazuh
 
 **1. Remove agent 001 from the manager:**
@@ -761,6 +772,8 @@ After the reboot: `systemctl is-active updive-auditbeat` → `active`, and `pido
 sudo /var/ossec/bin/manage_agents -r 001       # Confirm deleting it? y → Agent '001' removed.
 sudo /var/ossec/bin/agent_control -l
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20110911.png)
+![App Screenshot](images/Screenshot%202026-12-07%20113202.png)
 Remaining: `000 server (server) Active/Local`, `002 agent-windows Active`.
 
 **2. Delete its stored data.** Dashboard → ☰ → **Indexer management → Dev Tools**:
@@ -768,11 +781,13 @@ Remaining: `000 server (server) Active/Local`, `002 agent-windows Active`.
 POST wazuh-alerts-*/_delete_by_query
 { "query": { "match_phrase": { "agent.name": "agent-linux" } } }
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20113340.png)
 → `"deleted": 716`
 ```
 POST wazuh-archives-*/_delete_by_query
 { "query": { "match_phrase": { "agent.name": "agent-linux" } } }
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20113357.png)
 → `"deleted": 2905`
 
 This can't be undone; the Phase C findings are kept in this document instead.
@@ -785,7 +800,7 @@ This can't be undone; the Phase C findings are kept in this document instead.
 | Hostname / user | `wazuh` / `wazuh` |
 | IP | **192.168.211.21**/24, gateway 192.168.211.2 (`ens32`) |
 | Resources | 2 GB RAM, 1 vCPU, 20 GB disk, NAT |
-
+![App Screenshot](images/Screenshot%202026-12-07%20112741.png)
 **Prepare the OS** (SSH as `wazuh@192.168.211.21`):
 ```bash
 sudo apt update && sudo apt -y upgrade
@@ -798,7 +813,10 @@ nc -zv 192.168.211.10 1514                              # succeeded
 nc -zv 192.168.211.10 1515                              # succeeded
 ls /opt/updive 2>&1                                     # No such file or directory
 ```
-Snapshot: `clean-ubuntu`.
+
+![App Screenshot](images/Screenshot%202026-12-07%20113442.png)
+![App Screenshot](images/Screenshot%202026-12-07%20113527.png)
+
 
 **Install auditd:**
 ```bash
@@ -817,7 +835,10 @@ sudo auditctl -l                          # 2 rules (shown as auid!=-1)
 sudo auditctl -s | grep pid; pidof auditd # 11092 / 11092 ✅
 mkdir -p ~/.ssh && sudo mkdir -p /root/.ssh
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20113606.png)
+![App Screenshot](images/Screenshot%202026-12-07%20113614.png)
+![App Screenshot](images/Screenshot%202026-12-07%20113651.png)
+![App Screenshot](images/Screenshot%202026-12-07%20113721.png)
 ### 7.4 Final `linux` group `agent.conf`
 
 The username on the new VM is `wazuh`, so the home path was changed from `/home/agent/.ssh` to **`/home/wazuh/.ssh`**:
@@ -842,6 +863,7 @@ The username on the new VM is `wazuh`, so the home path was changed from `/home/
   </syscheck>
 </agent_config>
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20113835.png)
 `sudo /var/ossec/bin/verify-agent-conf` on the server → `linux`, `windows`, `default`: **OK**.
 
 Not added: `/var/log/auth.log`. On Ubuntu 24.04 the systemd journal (already collected) contains the same sshd and sudo entries.
@@ -856,7 +878,8 @@ Dashboard → **Agents management → Summary → Deploy new agent**:
 | Server address | `192.168.211.10` |
 | Agent name | **`wazuh-linux`** (not `wazuh`, to avoid confusion with the server, which appears as agent 000) |
 | Group | **`linux`** |
-
+![App Screenshot](images/Screenshot%202026-12-07%20114059.png)
+![App Screenshot](images/Screenshot%202026-12-07%20114112.png)
 Generated command, run on the VM:
 ```bash
 wget https://packages.wazuh.com/4.x/apt/pool/main/w/wazuh-agent/wazuh-agent_4.14.11-1_amd64.deb && \
@@ -867,13 +890,15 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now wazuh-agent
 sudo systemctl status wazuh-agent --no-pager | grep Active     # active (running) since 11:42:01
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20114212.png)
+
 Dashboard agent list:
 
 | ID | Name | IP | Groups | OS | Status |
 |---|---|---|---|---|---|
 | 002 | agent-windows | 192.168.211.30 | default, windows | Windows Server 2022 Standard Evaluation 10.0.20348.587 | active |
 | 003 | **wazuh-linux** | 192.168.211.21 | linux | Ubuntu 24.04.5 LTS | active |
-
+![App Screenshot](images/Screenshot%202026-12-07%20114316.png)
 Agent IDs aren't reused: the new agent got **003**, not 001.
 
 ### 7.6 Health checks
@@ -885,7 +910,7 @@ sudo auditctl -l | grep -c wazuh_fim
 sudo auditctl -s | grep pid; pidof auditd
 sudo ls /etc/audit/plugins.d/ | grep af_wazuh
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20114409.png)
 | Check | Result |
 |---|---|
 | `audit.log` analysed | ✅ 11:41:58 |
@@ -911,7 +936,7 @@ sudo userdel labtest
 crontab -r
 sed -i '/AAAATESTKEY/d' ~/.ssh/authorized_keys
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20114523.png)
 Threat Hunting, `agent.name: wazuh-linux`, `wazuh-alerts-*`:
 
 | Search | Columns added | Result |
@@ -919,6 +944,10 @@ Threat Hunting, `agent.name: wazuh-linux`, `wazuh-alerts-*`:
 | `rule.groups: audit` | `data.audit.command`, `data.audit.exe` | ✅ **81** alerts. **80792 *Audit: Command*** for `sed`, `crontab`, `userdel` (×6+)… and **80705 *Auditd: Configuration changed*** ×3 |
 | `rule.groups: syscheck` | `syscheck.path`, `syscheck.event`, `syscheck.audit.user.name`, `syscheck.audit.process.name` | ✅ 12 alerts (see below) |
 | `rule.groups: adduser` | — | ✅ user created and deleted |
+
+![App Screenshot](images/Screenshot%202026-12-07%20114834.png)
+![App Screenshot](images/Screenshot%202026-12-07%20114948.png)
+![App Screenshot](images/Screenshot%202026-12-07%20115005.png)
 
 File-monitoring details:
 
@@ -962,8 +991,10 @@ Select-String "C:\Program Files (x86)\ossec-agent\ossec.log" -Pattern "whodata|w
 Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging","HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ModuleLogging" -ErrorAction SilentlyContinue |
   Select-Object PSPath, EnableScriptBlockLogging, EnableModuleLogging
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20120449.png)
+![App Screenshot](images/Screenshot%202026-12-07%20120559.png)
 Dashboard: `rule.groups: syscheck and syscheck.path: *labtest*` (agent-windows) with the whodata columns.
-
+![App Screenshot](images/Screenshot%202026-12-07%20120645.png)
 | Shared setting | Result |
 |---|---|
 | Services | **One `Sysmon64`** (ours). UpDive: `UpDive-audit`, `-file`, `-heartbeat`, `-helper-agent`, `-metric`, **`-winlog`** (Winlogbeat reads the same logs). `WazuhSvc` running. (`vmicheartbeat` is an unrelated, stopped Hyper-V service.) |
@@ -978,7 +1009,7 @@ Dashboard: `rule.groups: syscheck and syscheck.path: *labtest*` (agent-windows) 
 **First attempts, inconclusive:**
 - `Sysmon64.exe -c | Select-Object -First 15` stopped at `Current configuration:`.
 - `Sysmon64.exe -c | Select-String "Config file|Config hash"` returned **nothing**.
-
+![App Screenshot](images/Screenshot%202026-12-07%20120913.png)
 Sysmon writes its console output in a character encoding that PowerShell doesn't split into searchable lines, so filtering it doesn't work.
 
 **Method that works: read the registry and compare hashes:**
@@ -988,7 +1019,7 @@ Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\SysmonDrv\Parameters" 
 
 Get-FileHash C:\Tools\Sysmon\sysmonconfig.xml -Algorithm SHA256
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20121022.png)
 | Source | Value |
 |---|---|
 | Registry `ConfigFile` | `C:\Tools\Sysmon\sysmonconfig.xml` |
@@ -1011,7 +1042,7 @@ That original event 16 does **not** exist in Wazuh, in either alerts or the arch
 - The agent only started reading the Sysmon log at about **15:08** that day.
 - The archive was only turned on on **4 Dec**.
 - The agent sends only events created after it starts reading a log; it doesn't go back for older ones.
-
+![App Screenshot](images/Screenshot%202026-12-07%20121149.png)
 > **No result in the SIEM doesn't mean it didn't happen. It may have happened before collection started.**
 
 ### 8.4 Tripwire test: does a Sysmon config change reach Wazuh?
@@ -1019,10 +1050,11 @@ That original event 16 does **not** exist in Wazuh, in either alerts or the arch
 ```powershell
 C:\Tools\Sysmon\Sysmon64.exe -c C:\Tools\Sysmon\sysmonconfig.xml
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20121444.png)
 Output: *Loading configuration file with schema version 4.50 … Configuration file validated. Configuration updated.*
 
 Search: `agent.name: agent-windows and data.win.system.eventID: 16`
-
+![App Screenshot](images/Screenshot%202026-12-07%20121435.png)
 | Index | Result |
 |---|---|
 | `wazuh-alerts-*` | ❌ nothing |
@@ -1043,7 +1075,6 @@ If a second agent (or an attacker) ever changes either setting, Wazuh records it
 
 ## 9. Phase G: First custom rules
 
-**Date:** 7 Dec 2026, about 12:15–12:46
 **Host:** Wazuh server
 
 ### 9.1 The two gaps
@@ -1064,7 +1095,9 @@ sudo /var/ossec/bin/wazuh-logtest
 Result for both the 4699 and Sysmon 16 events:
 - Phase 2 decoder: **`json`**, not `windows_eventchannel`.
 - **No Phase 3** at all: no rule was evaluated.
-
+![App Screenshot](images/Screenshot%202026-12-07%20122226.png)
+![App Screenshot](images/Screenshot%202026-12-07%20122241.png)
+![App Screenshot](images/Screenshot%202026-12-07%20122854.png)
 **Why:** the agent tags Windows events as coming from **`EventChannel`**, and Wazuh's Windows rules only apply to events with that tag. A line pasted into logtest has no such tag, so it falls through to the generic JSON decoder.
 
 > **Lesson:** `wazuh-logtest` is the right tool for Linux and other text logs, **but it can't reproduce Windows events.** Test Windows rules with real events instead.
@@ -1085,10 +1118,12 @@ sudo grep -rn -A8 'id="60228"' /var/ossec/ruleset/rules/
   <description>A scheduled task was created</description>
   ...
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20123222.png)
 Check that nothing else already handles 4699:
 ```bash
 sudo grep -rn '4699' /var/ossec/ruleset/rules/
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20124201.png)
 Only result: `0392-fortimail_rules.xml: <rule id="44699">`, a FortiMail rule whose ID happens to contain "4699". No conflict, so the parent is **60103**.
 
 **Sysmon 16.** A first attempt used `grep -rl … | head -1`, which picked the base file (`0575-win-base_rules.xml`) where events are first sorted by log, and found nothing. The search that worked:
@@ -1104,6 +1139,7 @@ sudo grep -rli 'sysmon' /var/ossec/ruleset/rules/
 # 3. Any rule for event ID 16, in any file
 sudo grep -rn -B4 -A3 'eventID">\^16\$' /var/ossec/ruleset/rules/
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20123736.png)
 Result:
 ```xml
 <!-- /var/ossec/ruleset/rules/0595-win-sysmon_rules.xml:158 -->
@@ -1153,7 +1189,7 @@ Added below Wazuh's example group (`100001`):
 
 </group>
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20124123.png)
 **Rule-writing notes:**
 - Custom rule IDs: **100000–120000**.
 - Field names in rules have **no `data.` prefix** (`win.system.eventID`, not `data.win.system.eventID` as in the dashboard).
@@ -1169,7 +1205,7 @@ sudo systemctl restart wazuh-manager                           # rules are only 
 sudo systemctl status wazuh-manager --no-pager | grep Active   # active (running) since 12:43:42
 sudo grep -iE "error|critical" /var/ossec/logs/ossec.log | tail -5   # nothing
 ```
-
+![App Screenshot](images/Screenshot%202026-12-07%20124552.png)
 > **Pitfall:** the first 4699 test (`LabTest2`) produced no alert because the manager **hadn't been restarted** after editing `local_rules.xml`. An `analysisd -t` that passes doesn't mean the rules are loaded.
 
 ### 9.6 Testing
@@ -1180,13 +1216,14 @@ schtasks /create /tn "LabTest3" /tr "C:\Windows\System32\notepad.exe" /sc once /
 schtasks /delete /tn "LabTest3" /f
 C:\Tools\Sysmon\Sysmon64.exe -c C:\Tools\Sysmon\sysmonconfig.xml
 ```
+![App Screenshot](images/Screenshot%202026-12-07%20124540.png)
 Search in `wazuh-alerts-*`: `rule.id: (100100 or 100101)`
 
 | Time | Rule | Level | Description |
 |---|---|---|---|
 | 12:45:28.139 | **100100** | 8 | Scheduled task deleted: `\\LabTest3` by Administrator |
 | 12:45:32.570 | **100101** | 12 | Sysmon configuration changed: `C:\\Tools\\Sysmon\\sysmonconfig.xml` |
-
+![App Screenshot](images/Screenshot%202026-12-07%20124613.png)
 ✅ **Both gaps closed.** The doubled backslashes are cosmetic: the field values are stored with JSON escaping.
 
 ### 9.7 Known limitation of 100101
@@ -1294,15 +1331,7 @@ Threat Hunting pins `manager.name: server` (and `agent.id: …` when viewing a s
 | 100100 | 8 | 60103 | Scheduled task deleted (4699) | T1053.005, T1070 |
 | 100101 | 12 | 61644 | Sysmon configuration changed (Sysmon 16) | T1562.001 |
 
-### 12.5 Snapshots taken in Part 2
 
-| VM | Snapshot |
-|---|---|
-| agent-windows | `pre-audit-policy` |
-| original Linux VM | `pre-auditd`, `updive-found`, `before-split` |
-| wazuh-linux | `clean-ubuntu` (`wazuh-enrolled` still to take) |
-
----
 
 ## 13. Open items
 
